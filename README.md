@@ -81,6 +81,22 @@ $ tofu init
 $ tofu apply
 ```
 
+## Post-quantum keys
+
+age's original X25519 keys (`age1...`) are not secure against future quantum computers, and state files tend to live for a long time. `age-keygen` 1.4.0 and later generates post-quantum keys by default; on age 1.3 use `age-keygen -pq`. Post-quantum recipients (`age1pq1...`) and identities (`AGE-SECRET-KEY-PQ-1...`) work everywhere a classic key does.
+
+- Post-quantum and classic recipients cannot be mixed. Encryption fails if the recipient list contains both, and most plugin recipients count as classic.
+- To migrate, replace every recipient with a post-quantum one and keep both the old and new identities in your identity file. The next `tofu apply` rewrites the state for the new recipients. Older copies of the state, such as backend versions and backups, stay encrypted to the old keys.
+- Tagged hardware recipients (`age1tag1...` and the post-quantum `age1tagpq1...`) are encrypted with the stanza format introduced in age 1.4.0. Update the hardware plugin that holds the identity before relying on them, since older plugins cannot decrypt it.
+
+Set `AGE_PQC_REQUIRED` to refuse keys that are not post-quantum. It takes the same values as the `age` command:
+
+- `ALLOW_INSECURE` (default): no restriction
+- `ALLOW_ONLY_DECRYPT`: refuse to encrypt to recipients that are not post-quantum
+- `YES`: also refuse to decrypt state that was encrypted to them
+
+OpenTofu saves state after it applies changes, so an encryption failure during `tofu apply` leaves the new state unsaved. After setting `AGE_PQC_REQUIRED` or changing recipients, run `tofu plan -out=tfplan` first: with plan encryption configured as above, it fails before anything is changed.
+
 ## Manual state recovery
 
 If the `tofu-age-encryption` binary is unavailable, you can decrypt an existing state file using common command-line tools:
@@ -91,4 +107,4 @@ age --decrypt --identity key.txt state.age >state.json
 jq . state.json
 ```
 
-This process does not require `tofu-age-encryption` and can be used to recover the plain text state for backup or debugging.
+This process does not require `tofu-age-encryption` and can be used to recover the plain text state for backup or debugging. State encrypted to post-quantum recipients needs age 1.3.0 or later.

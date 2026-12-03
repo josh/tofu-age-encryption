@@ -34,6 +34,8 @@ The test suite expects these binaries to be available in the system `PATH`:
 - `tail`
 - `sed`
 - `cat`
+- `jq`
+- `base64`
 
 ## Testing
 
