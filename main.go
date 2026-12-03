@@ -16,6 +16,7 @@ import (
 
 	"filippo.io/age"
 	"filippo.io/age/plugin"
+	"filippo.io/age/tag"
 )
 
 // constants settable at build time.
@@ -349,6 +350,10 @@ func ageDecryptPayload(cfg *Config, payload []byte) ([]byte, error) {
 }
 
 func parseRecipientString(s string) (age.Recipient, error) {
+	if strings.HasPrefix(s, "age1tag1") || strings.HasPrefix(s, "age1tagpq1") {
+		//nolint:staticcheck // classic tagged recipients stay supported
+		return tag.ParseRecipient(s)
+	}
 	if strings.HasPrefix(s, "age1pq1") {
 		return age.ParseHybridRecipient(s)
 	}

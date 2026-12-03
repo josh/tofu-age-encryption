@@ -1,0 +1,9 @@
+stdin input.json
+exec tofu-age-encryption --encrypt --recipient age1tag1qwe0kafsjrar4txm6heqnhpfuggzr0gvznz7fvygxrlq90u5mq2pysxtw6h
+
+stdin stdout
+exec sh -c 'tail -n +2 | jq --raw-output .payload | base64 --decode | head -n 2'
+stdout '^-> p256tagv2 '
+
+-- input.json --
+{"payload":"c2VjcmV0"}
