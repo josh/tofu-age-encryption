@@ -22,7 +22,7 @@ import (
 
 // constants settable at build time.
 var (
-	Version       = "1.1.4"
+	Version       = "1.2.0"
 	AgePluginPath = ""
 )
 
