@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"filippo.io/age"
@@ -51,6 +52,7 @@ type Config struct {
 	ageRecipients map[string]bool
 	ageIdentity   string
 	agePluginPath string
+	pqcRequired   string
 	version       bool
 }
 
@@ -124,6 +126,12 @@ func parseConfig(ctx context.Context, args []string) (Config, error) {
 
 	if (*encrypt && *decrypt) || (!*encrypt && !*decrypt) {
 		return Config{}, fmt.Errorf("usage: expected --encrypt or --decrypt")
+	}
+	cfg.pqcRequired = os.Getenv("AGE_PQC_REQUIRED")
+	switch cfg.pqcRequired {
+	case "", "ALLOW_INSECURE", "ALLOW_ONLY_DECRYPT", "YES":
+	default:
+		return Config{}, fmt.Errorf("invalid AGE_PQC_REQUIRED value %q: expected YES, ALLOW_ONLY_DECRYPT, or ALLOW_INSECURE", cfg.pqcRequired)
 	}
 	if *encrypt {
 		cfg.mode = modeEncrypt
@@ -314,11 +322,18 @@ func ageEncryptPayload(cfg *Config, payload []byte) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid recipient %q: %w", r, err)
 		}
+		if cfg.pqcRequired == "YES" || cfg.pqcRequired == "ALLOW_ONLY_DECRYPT" {
+			parsed = &pqRecipient{Recipient: parsed, name: r}
+		}
 		recipients = append(recipients, parsed)
 	}
 	var buf bytes.Buffer
 	w, err := age.Encrypt(&buf, recipients...)
 	if err != nil {
+		var notPQ *notPostQuantumError
+		if errors.As(err, &notPQ) {
+			return nil, notPQ
+		}
 		return nil, fmt.Errorf("failed to encrypt payload: %w", err)
 	}
 	if _, err := w.Write(payload); err != nil {
@@ -338,6 +353,11 @@ func ageDecryptPayload(cfg *Config, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.pqcRequired == "YES" {
+		if t := classicStanzaType(payload); t != "" {
+			return nil, fmt.Errorf("refusing to decrypt a file with a non-post-quantum %s recipient (AGE_PQC_REQUIRED=YES)", t)
+		}
+	}
 	r, err := age.Decrypt(bytes.NewReader(payload), identities...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decrypt payload: %w", err)
@@ -347,6 +367,64 @@ func ageDecryptPayload(cfg *Config, payload []byte) ([]byte, error) {
 		return nil, fmt.Errorf("failed to read decrypted payload: %w", err)
 	}
 	return out, nil
+}
+
+type notPostQuantumError struct{ recipient string }
+
+func (e *notPostQuantumError) Error() string {
+	return fmt.Sprintf("refusing to encrypt to recipient %q, which is not post-quantum (AGE_PQC_REQUIRED)", e.recipient)
+}
+
+// pqRecipient rejects a recipient that doesn't report the "postquantum" label,
+// which plugins only reveal once they wrap the file key.
+type pqRecipient struct {
+	age.Recipient
+	name string
+}
+
+func (r *pqRecipient) WrapWithLabels(fileKey []byte) ([]*age.Stanza, []string, error) {
+	var (
+		stanzas []*age.Stanza
+		labels  []string
+		err     error
+	)
+	if rl, ok := r.Recipient.(age.RecipientWithLabels); ok {
+		stanzas, labels, err = rl.WrapWithLabels(fileKey)
+	} else {
+		stanzas, err = r.Recipient.Wrap(fileKey)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.Contains(labels, "postquantum") {
+		return nil, nil, &notPostQuantumError{recipient: r.name}
+	}
+	return stanzas, labels, nil
+}
+
+// classicStanzaTypes are the recipient stanza types the age CLI knows not to
+// be post-quantum.
+var classicStanzaTypes = []string{
+	"X25519", "ssh-ed25519", "ssh-rsa", "p256tag", "p256tagv2", "piv-p256",
+	"tpm-ecc", "tlock", "ledger-k256", "gpg-v1", "resign-pkesk-v1",
+}
+
+// classicStanzaType returns the first recipient stanza type in the age header
+// that is not post-quantum, or "" if there is none or the header is malformed,
+// which Decrypt reports.
+func classicStanzaType(payload []byte) string {
+	hdr, err := age.ExtractHeader(bytes.NewReader(payload))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(hdr), "\n") {
+		if rest, ok := strings.CutPrefix(line, "-> "); ok {
+			if t, _, _ := strings.Cut(rest, " "); slices.Contains(classicStanzaTypes, t) {
+				return t
+			}
+		}
+	}
+	return ""
 }
 
 func parseRecipientString(s string) (age.Recipient, error) {

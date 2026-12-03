@@ -1,0 +1,13 @@
+env AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT
+stdin input.json
+! exec tofu-age-encryption --encrypt --recipient age1test1qypqxpqhuqytu
+cmp stdout header.json
+cmp stderr stderr.txt
+
+-- input.json --
+{"payload":"c2VjcmV0"}
+
+-- header.json --
+{"magic":"OpenTofu-External-Encryption-Method","version":1}
+-- stderr.txt --
+Failed to encrypt payload: refusing to encrypt to recipient "age1test1qypqxpqhuqytu", which is not post-quantum (AGE_PQC_REQUIRED)
