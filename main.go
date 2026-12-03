@@ -355,6 +355,7 @@ func parseRecipientString(s string) (age.Recipient, error) {
 	if strings.HasPrefix(s, "age1") && strings.Count(s, "1") > 1 {
 		return plugin.NewRecipient(s, &plugin.ClientUI{})
 	}
+	//nolint:staticcheck // legacy X25519 recipients stay supported
 	return age.ParseX25519Recipient(s)
 }
 

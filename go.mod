@@ -3,7 +3,7 @@ module github.com/josh/tofu-age-encryption
 go 1.25.5
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/rogpeppe/go-internal v1.16.0
 )
 
