@@ -330,8 +330,7 @@ func ageEncryptPayload(cfg *Config, payload []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	w, err := age.Encrypt(&buf, recipients...)
 	if err != nil {
-		var notPQ *notPostQuantumError
-		if errors.As(err, &notPQ) {
+		if notPQ, ok := errors.AsType[*notPostQuantumError](err); ok {
 			return nil, notPQ
 		}
 		return nil, fmt.Errorf("failed to encrypt payload: %w", err)
