@@ -40,6 +40,10 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Fix
+        run: |
+          go fix -diff ./...
+
       - name: Build
         run: |
           go build
