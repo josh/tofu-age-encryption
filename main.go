@@ -58,7 +58,7 @@ type Config struct {
 
 func parseRecipients(value string) []string {
 	var out []string
-	for _, part := range strings.Split(value, ",") {
+	for part := range strings.SplitSeq(value, ",") {
 		part = strings.TrimSpace(part)
 		if part != "" {
 			out = append(out, part)
@@ -417,7 +417,7 @@ func classicStanzaType(payload []byte) string {
 	if err != nil {
 		return ""
 	}
-	for _, line := range strings.Split(string(hdr), "\n") {
+	for line := range strings.SplitSeq(string(hdr), "\n") {
 		if rest, ok := strings.CutPrefix(line, "-> "); ok {
 			if t, _, _ := strings.Cut(rest, " "); slices.Contains(classicStanzaTypes, t) {
 				return t
